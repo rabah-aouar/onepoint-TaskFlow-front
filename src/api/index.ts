@@ -7,6 +7,7 @@ const api = axios.create({
     },
 });
 
+// Request interceptor to inject Authorization header from localStorage
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem('token');
@@ -15,9 +16,13 @@ api.interceptors.request.use(
         }
         return config;
     },
-    (error) => {
-        return Promise.reject(error);
-    }
+    (error) => Promise.reject(error)
+);
+
+// Response interceptor
+api.interceptors.response.use(
+    (response) => response,
+    (error) => Promise.reject(error)
 );
 
 export default api;

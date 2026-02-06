@@ -1,29 +1,43 @@
 import { defineStore } from 'pinia';
 import api from '../api';
 import router from '../router';
+import type { User } from '../models/User';
 
-interface User {
-    id: number;
-    username: string;
-}
 
 interface AuthState {
     user: User | null;
-    token: string | null;
     isAuthenticated: boolean;
 }
 
 export const useAuthStore = defineStore('auth', {
     state: (): AuthState => ({
         user: null,
-        token: localStorage.getItem('token'),
-        isAuthenticated: !!localStorage.getItem('token'),
+        isAuthenticated: false,
     }),
     actions: {
+        async checkAuth() {
+            try {
+                const response = await api.get('/auth/me');
+                this.user = response.data;
+                this.isAuthenticated = true;
+            } catch (error) {
+                this.user = null;
+                this.isAuthenticated = false;
+            }
+        },
         async register(userData: any) {
             try {
-                await api.post('/auth/register', userData);
-                await this.login({ username: userData.email, password: userData.password });
+                const response = await api.post('/auth/register', {
+                    firstName: userData.firstName,
+                    lastName: userData.lastName,
+                    username: userData.username,
+                    password: userData.password
+                });
+                if (response.data.token) {
+                    localStorage.setItem('token', response.data.token);
+                }
+                await this.checkAuth();
+                router.push('/tasks');
             } catch (error) {
                 throw error;
             }
@@ -31,23 +45,29 @@ export const useAuthStore = defineStore('auth', {
         async login(credentials: any) {
             try {
                 const response = await api.post('/auth/authenticate', {
-                    email: credentials.username,
+                    username: credentials.username,
                     password: credentials.password
                 });
-                this.token = response.data.token;
-                this.isAuthenticated = true;
-                localStorage.setItem('token', this.token as string);
+                if (response.data.token) {
+                    localStorage.setItem('token', response.data.token);
+                }
+                await this.checkAuth();
                 router.push('/tasks');
             } catch (error) {
                 throw error;
             }
         },
-        logout() {
-            this.token = null;
-            this.isAuthenticated = false;
-            this.user = null;
-            localStorage.removeItem('token');
-            router.push('/login');
+        async logout() {
+            try {
+                await api.post('/auth/logout');
+            } catch (error) {
+                console.error('Logout failed', error);
+            } finally {
+                this.isAuthenticated = false;
+                this.user = null;
+                localStorage.removeItem('token');
+                router.push('/login');
+            }
         },
     },
 });

@@ -30,10 +30,23 @@ const router = createRouter({
     ],
 });
 
-router.beforeEach((to, _from, next) => {
+router.beforeEach(async (to, _from, next) => {
     const authStore = useAuthStore();
+
     if (to.meta.requiresAuth && !authStore.isAuthenticated) {
-        next('/login');
+        await authStore.checkAuth();
+        if (authStore.isAuthenticated) {
+            next();
+        } else {
+            next('/login');
+        }
+    } else if ((to.name === 'login' || to.name === 'register') && !authStore.isAuthenticated) {
+        await authStore.checkAuth();
+        if (authStore.isAuthenticated) {
+            next('/tasks');
+        } else {
+            next();
+        }
     } else {
         next();
     }

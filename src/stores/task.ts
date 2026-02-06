@@ -1,33 +1,38 @@
 import { defineStore } from 'pinia';
 import api from '../api';
+import type { Task } from '../models/Task';
+import type { Page } from '../models/Page';
 
-export interface Task {
-    id?: number;
-    title: string;
-    description: string;
-    status: 'TODO' | 'DOING' | 'DONE';
-    priority: 'LOW' | 'MEDIUM' | 'HIGH';
-    dueDate?: string;
-    createdAt?: string;
-    updatedAt?: string;
-}
 
 interface TaskState {
     tasks: Task[];
+    totalItems: number;
+    totalPages: number;
+    currentPage: number;
     loading: boolean;
 }
 
 export const useTaskStore = defineStore('task', {
     state: (): TaskState => ({
         tasks: [],
+        totalItems: 0,
+        totalPages: 0,
+        currentPage: 0,
         loading: false,
     }),
     actions: {
-        async fetchTasks() {
+        async fetchTasks(page: number = 0, size: number = 10, status?: string, search?: string) {
             this.loading = true;
             try {
-                const response = await api.get('/tasks');
-                this.tasks = response.data;
+                const params: any = { page, size };
+                if (status) params.status = status;
+                if (search) params.search = search;
+
+                const response = await api.get<Page<Task>>('/tasks', { params });
+                this.tasks = response.data.content;
+                this.totalItems = response.data.totalElements;
+                this.totalPages = response.data.totalPages;
+                this.currentPage = response.data.number;
             } catch (error) {
                 console.error('Failed to fetch tasks:', error);
             } finally {

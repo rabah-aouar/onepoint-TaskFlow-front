@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, watch } from 'vue';
 import { useAuthStore } from '../stores/auth';
-import { useTaskStore, type Task } from '../stores/task';
-import { PlusIcon, TrashIcon, PencilIcon } from '@heroicons/vue/24/outline';
+import { useTaskStore } from '../stores/task';
+import type { Task } from '../models/Task';
+import { PlusIcon, TrashIcon, PencilIcon, MagnifyingGlassIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/vue/24/outline';
 
 const authStore = useAuthStore();
 const taskStore = useTaskStore();
 
+const searchQuery = ref('');
 const showModal = ref(false);
 const editingTask = ref<Task | null>(null);
 const filterStatus = ref<string>('ALL');
@@ -19,16 +21,33 @@ const taskForm = ref<Task>({
   dueDate: '',
 });
 
+const loadTasks = async (page = 0) => {
+  const status = filterStatus.value === 'ALL' ? undefined : filterStatus.value;
+  await taskStore.fetchTasks(page, 10, status, searchQuery.value);
+};
+
 onMounted(() => {
-  taskStore.fetchTasks();
+  loadTasks();
 });
 
-const filteredTasks = computed(() => {
-  if (filterStatus.value === 'ALL') {
-    return taskStore.tasks;
-  }
-  return taskStore.tasks.filter(task => task.status === filterStatus.value);
+watch(filterStatus, () => {
+  loadTasks(0);
 });
+
+let searchTimeout: ReturnType<typeof setTimeout>;
+watch(searchQuery, () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => {
+    loadTasks(0);
+  }, 300);
+});
+
+const handlePageChange = (newPage: number) => {
+    if (newPage >= 0 && newPage < taskStore.totalPages) {
+        loadTasks(newPage);
+    }
+};
+
 
 const openCreateModal = () => {
   editingTask.value = null;
@@ -55,12 +74,21 @@ const closeModal = () => {
 
 const handleSubmit = async () => {
   try {
+    // Convert date-only format (YYYY-MM-DD) to LocalDateTime format (YYYY-MM-DDTHH:MM:SS)
+    const taskData = { ...taskForm.value };
+    if (taskData.dueDate && taskData.dueDate.length === 10) {
+      // If date is in format "2026-02-05", convert to "2026-02-05T00:00:00"
+      taskData.dueDate = `${taskData.dueDate}T00:00:00`;
+    }
+    
     if (editingTask.value && editingTask.value.id) {
-      await taskStore.updateTask(editingTask.value.id, taskForm.value);
+      await taskStore.updateTask(editingTask.value.id, taskData);
     } else {
-      await taskStore.createTask(taskForm.value);
+      await taskStore.createTask(taskData);
     }
     closeModal();
+    // Reload tasks to refresh the list (removes tasks that no longer match filter)
+    await loadTasks(taskStore.currentPage);
   } catch (error) {
     console.error('Failed to save task:', error);
   }
@@ -124,6 +152,18 @@ const getPriorityColor = (priority: string) => {
     <!-- Main Content -->
     <main class="py-10">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <!-- Search Bar -->
+        <div class="mb-6 flex justify-center">
+            <div class="relative w-full max-w-lg">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <MagnifyingGlassIcon class="h-5 w-5 text-gray-400" aria-hidden="true" />
+                </div>
+                <input v-model="searchQuery" type="text"
+                    class="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md leading-5 bg-white dark:bg-gray-700 placeholder-gray-500 focus:outline-none focus:placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm text-gray-900 dark:text-white"
+                    placeholder="Search tasks..." />
+            </div>
+        </div>
+
         <!-- Filter Tabs -->
         <div class="mb-6">
           <div class="border-b border-gray-200 dark:border-gray-700">
@@ -153,12 +193,12 @@ const getPriorityColor = (priority: string) => {
           <div class="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
         </div>
 
-        <div v-else-if="filteredTasks.length === 0" class="text-center py-12">
-          <p class="text-gray-500 dark:text-gray-400 text-lg">No tasks found. Create your first task!</p>
+        <div v-else-if="taskStore.tasks.length === 0" class="text-center py-12">
+          <p class="text-gray-500 dark:text-gray-400 text-lg">No tasks found.</p>
         </div>
 
         <div v-else class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <div v-for="task in filteredTasks" :key="task.id"
+          <div v-for="task in taskStore.tasks" :key="task.id"
             class="bg-white dark:bg-gray-800 rounded-lg shadow-md hover:shadow-lg transition-shadow p-6 border border-gray-200 dark:border-gray-700">
             <div class="flex justify-between items-start mb-3">
               <h3 class="text-lg font-semibold text-gray-900 dark:text-white">{{ task.title }}</h3>
@@ -186,6 +226,23 @@ const getPriorityColor = (priority: string) => {
               Due: {{ new Date(task.dueDate).toLocaleDateString() }}
             </div>
           </div>
+        </div>
+        <!-- Pagination -->
+        <div v-if="taskStore.totalPages > 1" class="mt-6 flex justify-center items-center space-x-4">
+            <button @click="handlePageChange(taskStore.currentPage - 1)" :disabled="taskStore.currentPage === 0"
+                class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                <ChevronLeftIcon class="h-5 w-5 text-gray-600 dark:text-gray-300" />
+            </button>
+
+            <span class="text-sm text-gray-700 dark:text-gray-300">
+                Page {{ taskStore.currentPage + 1 }} of {{ taskStore.totalPages }}
+            </span>
+
+            <button @click="handlePageChange(taskStore.currentPage + 1)"
+                :disabled="taskStore.currentPage >= taskStore.totalPages - 1"
+                class="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                <ChevronRightIcon class="h-5 w-5 text-gray-600 dark:text-gray-300" />
+            </button>
         </div>
       </div>
     </main>

@@ -18,16 +18,17 @@ const handleRegister = async () => {
   error.value = '';
   try {
     await authStore.register({
-        email: username.value,
+        username: username.value,
         password: password.value,
         firstName: firstName.value,
         lastName: lastName.value
     });
   } catch (err: any) {
     if (err.response && err.response.data) {
-        error.value = err.response.data.message || 'Registration failed';
+        // Backend returns { error: "message" } for custom exceptions
+        error.value = err.response.data.error || err.response.data.message || 'Registration failed';
     } else {
-        error.value = 'Registration failed';
+        error.value = 'Registration failed. Please try again.';
     }
   } finally {
     loading.value = false;
@@ -94,10 +95,10 @@ const goToLogin = () => {
             </div>
           </div>
 
-          <!-- Email input -->
+          <!-- Username input -->
           <div class="group">
             <label for="username" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-              Email Address
+              Username
             </label>
             <div class="relative">
               <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -108,10 +109,10 @@ const goToLogin = () => {
               <input 
                 id="username" 
                 v-model="username" 
-                type="email" 
+                type="text" 
                 required
                 class="block w-full pl-10 pr-3 py-2.5 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 transition-all text-sm"
-                placeholder="you@example.com">
+                placeholder="johndoe">
             </div>
           </div>
 

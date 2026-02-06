@@ -16,8 +16,13 @@ const handleLogin = async () => {
   error.value = '';
   try {
     await authStore.login({ username: username.value, password: password.value });
-  } catch (err) {
-    error.value = 'Invalid credentials';
+  } catch (err: any) {
+    if (err.response && err.response.data) {
+        // Backend returns { error: "message" } for custom exceptions
+        error.value = err.response.data.error || err.response.data.message || 'Invalid credentials';
+    } else {
+        error.value = 'Login failed. Please try again.';
+    }
   } finally {
     loading.value = false;
   }
@@ -55,10 +60,10 @@ const goToRegister = () => {
         <!-- Form -->
         <form class="space-y-5" @submit.prevent="handleLogin">
           <div class="space-y-4">
-            <!-- Email input -->
+            <!-- Username input -->
             <div class="group">
               <label for="username" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Email Address
+                Username
               </label>
               <div class="relative">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -69,10 +74,10 @@ const goToRegister = () => {
                 <input 
                   id="username" 
                   v-model="username" 
-                  type="email" 
+                  type="text" 
                   required
                   class="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 transition-all"
-                  placeholder="you@example.com">
+                  placeholder="your_username">
               </div>
             </div>
 
@@ -142,10 +147,6 @@ const goToRegister = () => {
         </div>
       </div>
 
-      <!-- Footer text -->
-      <p class="mt-6 text-center text-sm text-white/80">
-        Secure authentication powered by JWT
-      </p>
     </div>
   </div>
 </template>
